@@ -31,6 +31,27 @@ export function findDeviceToChange(devices, applianceId, expectedName) {
   return device;
 }
 
+const FORGET_ENDPOINT = 'mutation Forget($input: ForgetEndpointInput!) { forgetEndpoint(forgetEndpointInput: $input) { endpointId } }';
+
+/**
+ * GraphQL body that deletes one smart-home endpoint, as the Alexa app does.
+ * The legacy REST DELETE /api/phoenix/appliance/{id} is refused for
+ * skill-linked devices ("Too many requests") or does not persist.
+ */
+export function forgetEndpointRequest(device) {
+  const endpointId = device && device.endpointId;
+  if (typeof endpointId !== 'string' || !endpointId.startsWith('amzn1.alexa.endpoint.')) {
+    throw new Error(`Device "${device && device.friendlyName}" has no endpointId. Nothing deleted.`);
+  }
+  return JSON.stringify({ query: FORGET_ENDPOINT, variables: { input: { endpointId } }, operationName: 'Forget' });
+}
+
+/** The GraphQL error messages in a /nexus/v1/graphql answer, or null. */
+export function graphqlErrorOf(res) {
+  const errors = res && Array.isArray(res.errors) ? res.errors : [];
+  return errors.length ? errors.map((e) => (e && e.message) || JSON.stringify(e)).join('; ') : null;
+}
+
 /**
  * The group list as an array. getSmarthomeGroups returns { applianceGroups: [...] };
  * an array is accepted too. Anything else throws: the group check guards a delete,

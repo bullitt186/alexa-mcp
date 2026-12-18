@@ -124,7 +124,7 @@ The server runs locally, talks to your MCP client over stdio, and talks to Amazo
 | `alexa_list_smarthome_summary` | Read-only compact listing: name, applianceId, enablement, category, manufacturer and groups |
 | `alexa_query_device` | Read the current state of one or more devices (on/off, brightness, temperature...) |
 | ⚠️ `alexa_set_device_enabled` | Enable or disable one device (the app's "Disable device" setting) |
-| ⚠️ `alexa_delete_smarthome_device` | Remove one device entry. Refuses if a group still lists it. Skill-linked devices reappear on the next discovery unless removed in the vendor app |
+| ⚠️ `alexa_delete_smarthome_device` | Remove one device entry through the GraphQL `forgetEndpoint` mutation the Alexa app uses. Refuses if a group still lists it. A skill that still exposes the device adds it back on its next discovery |
 
 <p align="center"><img src="docs/assets/smart-home.png" alt="alexa_list_smarthome_summary and alexa_query_device reading an Echo temperature sensor" width="100%"></p>
 <p align="center"><sub>Sample data, fictional devices.</sub></p>

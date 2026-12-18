@@ -11,7 +11,13 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { homedir } from 'os';
 import { findRoutineToDelete } from './routines.js';
-import { findDeviceToChange, assertNotInGroup, isEnablement } from './devices.js';
+import {
+  findDeviceToChange,
+  assertNotInGroup,
+  isEnablement,
+  forgetEndpointRequest,
+  graphqlErrorOf,
+} from './devices.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -184,7 +190,8 @@ export class AlexaClient {
     const device = findDeviceToChange(await this.getSmarthomeDevices(), applianceId, expectedName);
     this._enrichCookie();
     await new Promise((resolve, reject) => {
-      this.alexa.setEnablementForSmarthomeDevice(applianceId, enabled, (err, res) =>
+      // Skill appliance IDs contain '#' and '='; unencoded, '#' cuts the URL path.
+      this.alexa.setEnablementForSmarthomeDevice(encodeURIComponent(applianceId), enabled, (err, res) =>
         err ? reject(err) : resolve(res)
       );
     }).then((res) =>
@@ -206,7 +213,15 @@ export class AlexaClient {
     assertNotInGroup(await this.getSmarthomeGroups(), device, expectedName);
     this._enrichCookie();
     await new Promise((resolve, reject) => {
-      this.alexa.deleteSmarthomeDevice(applianceId, (err, res) => (err ? reject(err) : resolve(res)));
+      this.alexa.httpsGet(
+        '/nexus/v1/graphql',
+        (err, res) => {
+          if (err) return reject(err);
+          const refused = graphqlErrorOf(res);
+          return refused ? reject(new Error(`Amazon refused to delete "${expectedName}": ${refused}`)) : resolve(res);
+        },
+        { method: 'POST', data: forgetEndpointRequest(device), timeout: 30000 }
+      );
     }).then((res) =>
       this._confirm(
         async () =>

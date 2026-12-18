@@ -2,7 +2,7 @@
 // history budget/noise filter and shared init(). Run: npm test
 import assert from 'node:assert/strict';
 import { AlexaClient } from '../src/alexa-client.js';
-import { assertNotInGroup, isEnablement } from '../src/devices.js';
+import { assertNotInGroup, isEnablement, forgetEndpointRequest } from '../src/devices.js';
 import { collectHistory, isMeaningful } from '../src/voice-history.js';
 
 function ready(alexa) {
@@ -103,4 +103,45 @@ assert.equal(isMeaningful({ said: 'what time is it', wakeWordOnly: true }), fals
     return deleted ? [] : [routine];
   };
   assert.equal((await c.deleteRoutine('R1', 'Bedtime')).automationId, 'R1');
+}
+
+// Skill-linked device as getSmarthomeDevicesV2 returns it (IDs contain '#' and '=').
+const skillDev = {
+  friendlyName: 'Kitchen Light',
+  endpointId: 'amzn1.alexa.endpoint.11111111-2222-4333-8444-555555555555',
+  legacyAppliance: { applianceId: 'SKILL_eyJza2lsbElkIjoiYSJ9_light#kitchen' },
+};
+const noGroups = async () => ({ applianceGroups: [] });
+
+// 12. Delete goes through GraphQL forgetEndpoint with the device's endpointId.
+{
+  let deleted = false, call;
+  const c = ready({ httpsGet: (path, cb, flags) => { call = { path, flags }; deleted = true; cb(null, { data: { forgetEndpoint: { endpointId: skillDev.endpointId } } }); } });
+  c.getSmarthomeDevices = async () => (deleted ? [] : [skillDev]);
+  c.getSmarthomeGroups = noGroups;
+  await c.deleteSmarthomeDevice(skillDev.legacyAppliance.applianceId, 'Kitchen Light');
+  assert.equal(call.path, '/nexus/v1/graphql');
+  assert.equal(call.flags.method, 'POST');
+  assert.equal(JSON.parse(call.flags.data).variables.input.endpointId, skillDev.endpointId);
+}
+
+// 13. A GraphQL error is reported as a refusal, not as success.
+{
+  const c = ready({ httpsGet: (path, cb) => cb(null, { errors: [{ message: 'Resource does not exist' }], data: { forgetEndpoint: null } }) });
+  c.getSmarthomeDevices = async () => [skillDev];
+  c.getSmarthomeGroups = noGroups;
+  await assert.rejects(c.deleteSmarthomeDevice(skillDev.legacyAppliance.applianceId, 'Kitchen Light'), /refused.*Resource does not exist/);
+}
+
+// 14. A device without endpointId is never sent to Amazon.
+assert.throws(() => forgetEndpointRequest({ friendlyName: 'Old', legacyAppliance: {} }), /no endpointId/);
+
+// 15. Enable/disable encodes '#' and '=' so the URL path is not cut at '#'.
+{
+  let sentId;
+  const c = ready({ setEnablementForSmarthomeDevice: (id, en, cb) => { sentId = id; cb(null, {}); } });
+  c.getSmarthomeDevices = async () => [{ ...skillDev, enablement: 'DISABLED' }];
+  await c.setDeviceEnabled(skillDev.legacyAppliance.applianceId, 'Kitchen Light', false);
+  assert.equal(sentId, encodeURIComponent(skillDev.legacyAppliance.applianceId));
+  assert.ok(!sentId.includes('#'));
 }

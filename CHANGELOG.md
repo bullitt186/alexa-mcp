@@ -11,6 +11,13 @@ Bitácora cronológica de cambios significativos en este proyecto.
 
 ---
 
+## 2026-12-18 — Borrado de dispositivos por GraphQL
+
+- `alexa_delete_smarthome_device` usa la mutación GraphQL `forgetEndpoint` en `/nexus/v1/graphql` (la que usa la app de Alexa) con el `endpointId` del dispositivo. El `DELETE /api/phoenix/appliance/{id}` antiguo responde «Too many requests» o no persiste para dispositivos de skills; además el ID iba sin codificar y `#` cortaba la ruta.
+- Un error GraphQL (p. ej. `NOT_FOUND`) se informa como rechazo; el éxito sigue confirmándose con una lectura nueva.
+- `alexa_set_device_enabled`: el applianceId va codificado con `encodeURIComponent`.
+- `test/safety.test.mjs`: pruebas 12–15 sin red.
+
 ## 2026-12-03 — v1.3.0
 
 ### Listener OAuth opcional (claude.ai / ChatGPT)
